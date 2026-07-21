@@ -164,14 +164,18 @@ func processResultsHydrationFixture(t testing.TB) (suites.Suite, *harness.TestCo
 
 func benchmarkProcessResultsFixture(b *testing.B) (suites.Suite, *harness.TestConformanceResponse) {
 	b.Helper()
-	suite, ok := cases.GlobalSuites()[processResultsBenchmarkSuite]
+	allCases, ok := cases.GlobalSuites()[processResultsBenchmarkSuite]
 	if !ok {
 		b.Fatalf("suite %q not found", processResultsBenchmarkSuite)
 	}
+	suite := make(suites.Suite, len(allCases))
 	response := &harness.TestConformanceResponse{
-		Results: make(map[string]*harness.TestResult, len(suite)),
+		Results: make(map[string]*harness.TestResult, len(allCases)),
 	}
-	for caseName, testCase := range suite {
+	for caseName, testCase := range allCases {
+		if _, ok := testCase.Expected.ToProto().GetResult().(*harness.TestResult_Success); !ok {
+			continue
+		}
 		actual, ok := proto.Clone(testCase.Expected.ToProto()).(*harness.TestResult)
 		if !ok {
 			b.Fatalf("cloned result for %q has unexpected type", caseName)
@@ -182,7 +186,11 @@ func benchmarkProcessResultsFixture(b *testing.B) (suites.Suite, *harness.TestCo
 		); err != nil {
 			b.Fatalf("hydrating result for %q: %v", caseName, err)
 		}
+		suite[caseName] = testCase
 		response.Results[caseName] = actual
+	}
+	if len(suite) == 0 {
+		b.Fatal("benchmark suite has no expected-success cases")
 	}
 	return suite, response
 }
